@@ -1,0 +1,90 @@
+#!/bin/sh
+# airpi-fanctl: temperature-driven fan daemon for AirPi AP3000M soft PWM.
+# Reads CPU temperature, applies stepped duty cycle with hysteresis.
+# Sensor failure -> full speed. Managed by procd (see init script).
+
+DUTY_FILE="/sys/kernel/airpi_fan/duty_cycle"
+TEMP_FILE="/sys/class/thermal/thermal_zone0/temp"
+FAILSAFE_DUTY=128
+FULL_DUTY=255
+
+get_cfg() {
+	# $1 = option, $2 = default; only accept plain integers
+	local v
+	v="$(uci -q get "airpi-fancontrol.main.$1")"
+	case "$v" in
+		''|*[!0-9-]*) echo "$2" ;;
+		*) echo "$v" ;;
+	esac
+}
+
+set_duty() {
+	local d="$1"
+	case "$d" in ''|*[!0-9]*) return 1 ;; esac
+	[ "$d" -gt 255 ] && d=255
+	local cur
+	cur="$(cat "$DUTY_FILE" 2>/dev/null)"
+	[ "$cur" = "$d" ] || echo "$d" > "$DUTY_FILE" 2>/dev/null
+}
+
+cleanup() {
+	set_duty "$FAILSAFE_DUTY"	# never leave fan stopped on exit
+	exit 0
+}
+trap cleanup TERM INT
+
+# Wait for the kernel driver (module autoload race at boot)
+i=0
+while [ ! -w "$DUTY_FILE" ] && [ "$i" -lt 30 ]; do
+	sleep 1; i=$((i + 1))
+done
+[ -w "$DUTY_FILE" ] || { logger -t airpi-fanctl "driver $DUTY_FILE missing, exiting"; exit 1; }
+
+set_duty "$FAILSAFE_DUTY"
+level=1	# 0=low 1=mid 2=high 3=full
+
+while :; do
+	mode="$(uci -q get airpi-fancontrol.main.mode)"
+	interval="$(get_cfg interval 8)"
+	[ "$interval" -lt 2 ] && interval=2
+
+	if [ "$mode" = "manual" ]; then
+		set_duty "$(get_cfg manual_duty 128)"
+		sleep "$interval"
+		continue
+	fi
+
+	# --- auto mode ---
+	t1="$(get_cfg temp1 50)";  d0="$(get_cfg duty0 64)"
+	t2="$(get_cfg temp2 60)";  d1="$(get_cfg duty1 128)"
+	t3="$(get_cfg temp3 85)";  d2="$(get_cfg duty2 192)"
+	d3="$(get_cfg duty3 255)"
+	hyst="$(get_cfg hysteresis 3)"
+
+	raw="$(cat "$TEMP_FILE" 2>/dev/null)"
+	case "$raw" in
+		''|*[!0-9]*)
+			logger -t airpi-fanctl "temperature sensor unreadable, full speed"
+			set_duty "$FULL_DUTY"; level=3
+			sleep "$interval"; continue ;;
+	esac
+	temp=$((raw / 1000))
+
+	# stepped control with hysteresis on the way down
+	if [ "$temp" -ge "$t3" ]; then level=3
+	elif [ "$temp" -ge "$t2" ]; then [ "$level" -lt 2 ] && level=2
+	elif [ "$temp" -ge "$t1" ]; then [ "$level" -lt 1 ] && level=1
+	elif [ "$temp" -lt $((t1 - hyst)) ]; then level=0
+	fi
+	# downward transitions only below threshold-hysteresis
+	if [ "$level" -eq 3 ] && [ "$temp" -lt $((t3 - hyst)) ]; then level=2; fi
+	if [ "$level" -eq 2 ] && [ "$temp" -lt $((t2 - hyst)) ]; then level=1; fi
+
+	case "$level" in
+		0) set_duty "$d0" ;;
+		1) set_duty "$d1" ;;
+		2) set_duty "$d2" ;;
+		*) set_duty "$d3" ;;
+	esac
+	sleep "$interval"
+done
