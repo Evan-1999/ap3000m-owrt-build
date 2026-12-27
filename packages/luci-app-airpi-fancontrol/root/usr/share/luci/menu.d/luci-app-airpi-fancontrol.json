@@ -1,0 +1,1 @@
+{"admin/status/airpi-fancontrol":{"action":{"path":"airpi/fancontrol","type":"view"},"depends":{"acl":["luci-app-airpi-fancontrol"],"uci":{"airpi-fancontrol":true}},"order":60,"title":"Fan Control"}}
