@@ -88,6 +88,13 @@ jobs:
         working-directory: openwrt
         run: make download -j8
 
+      - name: Compile fan packages early (fail fast)
+        working-directory: openwrt
+        run: |
+          make package/kmod-airpi-gpio-fan/compile V=s
+          make package/airpi-fanctl/compile V=s
+          make package/luci-app-airpi-fancontrol/compile V=s
+
       - name: Build firmware
         working-directory: openwrt
         run: |
