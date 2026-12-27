@@ -1,0 +1,1 @@
+{"luci-app-airpi-fancontrol":{"description":"Grant access to AirPi fan control","read":{"ubus":{"airpi.fancontrol":["status"]},"uci":["airpi-fancontrol"]},"write":{"ubus":{"airpi.fancontrol":["set_duty"]},"uci":["airpi-fancontrol"]}}}
