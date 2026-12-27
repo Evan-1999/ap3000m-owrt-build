@@ -94,16 +94,25 @@ jobs:
           make -j"$(nproc)" || make -j1 V=s
 
       - name: Collect sysupgrade image
+        if: always()
         run: |
           mkdir -p out
-          find openwrt/bin/targets/mediatek/filogic -name '*airpi*ap3000m*sysupgrade*' -exec cp -v {} out/ \;
-          ls -lh out/
-          cd out && sha256sum * > sha256sums.txt && cat sha256sums.txt
+          ls -lh openwrt/bin/targets/mediatek/filogic/ || true
+          find openwrt/bin/targets/mediatek/filogic -name '*airpi*ap3000m*sysupgrade*' -exec cp -v {} out/ \; || true
+          if ! ls out/*sysupgrade* >/dev/null 2>&1; then
+            echo "ERROR: no sysupgrade image found; bin contents:"
+            find openwrt/bin -type f | head -50 || true
+            exit 1
+          fi
           echo "Fan GPIO selected at dispatch: ${{ inputs.gpio }} (set via module param / UCI after flashing, see README)" > out/BUILD-NOTES.txt
+          (cd out && sha256sum * > sha256sums.txt && cat sha256sums.txt)
+          ls -lh out/
 
       - name: Upload firmware artifact
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: ap3000m-owrt-firmware
           path: out/
+          if-no-files-found: warn
           retention-days: 30
