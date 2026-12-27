@@ -88,16 +88,6 @@ jobs:
         working-directory: openwrt
         run: make download -j8
 
-      - name: Compile fan packages early (fail fast)
-        working-directory: openwrt
-        run: |
-          # Host tools first: single-package builds pull host lua, which
-          # needs staging_dir/host/bin/sed from the tools stage.
-          make tools/install -j"$(nproc)"
-          make package/kmod-airpi-gpio-fan/compile V=s
-          make package/airpi-fanctl/compile V=s
-          make package/luci-app-airpi-fancontrol/compile V=s
-
       - name: Build firmware
         working-directory: openwrt
         run: |
