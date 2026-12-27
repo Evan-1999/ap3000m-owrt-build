@@ -28,6 +28,7 @@
 #include <linux/sysfs.h>
 #include <linux/mutex.h>
 #include <linux/atomic.h>
+#include <linux/version.h>
 
 #define PWM_PERIOD_NS	1000000LL	/* 1 ms -> 1 kHz */
 
@@ -146,8 +147,14 @@ static int __init airpi_fan_init(void)
 		return ret;
 	}
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0)
+	/* hrtimer_init() was removed; hrtimer_setup() sets the callback too. */
+	hrtimer_setup(&pwm_timer, pwm_timer_fn, CLOCK_MONOTONIC,
+		      HRTIMER_MODE_REL);
+#else
 	hrtimer_init(&pwm_timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
 	pwm_timer.function = pwm_timer_fn;
+#endif
 
 	fan_kobj = kobject_create_and_add("airpi_fan", kernel_kobj);
 	if (!fan_kobj) {
