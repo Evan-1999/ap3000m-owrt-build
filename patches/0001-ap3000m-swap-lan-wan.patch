@@ -1,0 +1,5 @@
+# AP3000M LAN/WAN swap per Jelly request (stock/upstream: eth0=2.5G LAN, eth1=1G WAN;
+# Jelly's unit/labels are opposite in practice, so swap in board.d/02_network)
+# Applied in workflow by sed on the airpi,ap3000m block:
+#   ucidef_set_interfaces_lan_wan eth0 eth1  ->  ucidef_set_interfaces_lan_wan eth1 eth0
+# NOTE: after swap LAN is the 1GbE port and WAN is 2.5GbE on upstream definitions.
