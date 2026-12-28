@@ -1,4 +1,4 @@
-name: Build AP3000M (VIKINGYFY owrt + fan + QModem)
+name: Build AP3000M v2 (owrt defaults + QModem + WiFi + zh)
 
 on:
   workflow_dispatch:
@@ -57,6 +57,44 @@ jobs:
           cp -r packages/kmod-airpi-gpio-fan packages/airpi-fanctl packages/luci-app-airpi-fancontrol openwrt/package/
           ls openwrt/package/ | grep -E 'airpi|fan'
 
+      - name: Inject owrt default extra packages (VIKINGYFY OpenWRT-CI Packages.sh subset)
+        working-directory: openwrt
+        run: |
+          set -e
+          clone_pkg() { git clone --depth=1 --single-branch --branch "$3" "https://github.com/$2.git" "package/$1"; }
+          clone_pkg viking VIKINGYFY/packages main
+          clone_pkg argon sbwml/luci-theme-argon openwrt-25.12
+          clone_pkg aurora eamonxg/luci-theme-aurora master
+          clone_pkg aurora-config eamonxg/luci-app-aurora-config master
+          clone_pkg diskman sbwml/luci-app-diskman main
+          clone_pkg natmapt muink/openwrt-natmapt master
+          clone_pkg luci-app-natmapt muink/luci-app-natmapt master
+          clone_pkg stuntman muink/openwrt-stuntman master
+          ls package/
+
+      - name: Apply LAN/WAN swap + defaults overlay
+        run: |
+          set -e
+          f=openwrt/target/linux/mediatek/filogic/base-files/etc/board.d/02_network
+          grep -A3 'airpi,ap3000m' "$f" | head -20
+          # Swap only within 6 lines after the airpi,ap3000m case label
+          python3 - "$f" <<'PYEOF'
+          import sys
+          p=sys.argv[1]; lines=open(p).read().splitlines(True)
+          for i,l in enumerate(lines):
+              if 'airpi,ap3000m' in l:
+                  for j in range(i, min(i+8,len(lines))):
+                      if 'ucidef_set_interfaces_lan_wan eth0 eth1' in lines[j]:
+                          lines[j]=lines[j].replace('eth0 eth1','eth1 eth0'); print('swapped at',j+1); break
+                  break
+          open(p,'w').writelines(lines)
+          PYEOF
+          grep -A3 'airpi,ap3000m' "$f" | head -20
+          mkdir -p openwrt/files
+          cp -r files/* openwrt/files/
+          chmod +x openwrt/files/etc/uci-defaults/99-ap3000m-defaults
+          ls -R openwrt/files
+
       - name: Apply seed config
         run: |
           cp config/ap3000m.config openwrt/.config
@@ -74,7 +112,11 @@ jobs:
           grep -q 'CONFIG_PACKAGE_kmod-mt7915e=y' .config
           grep -q 'CONFIG_PACKAGE_wpad-openssl=y' .config
           grep -q 'CONFIG_PACKAGE_kmod-usb-net-cdc-ncm=y' .config
-          echo "Target + fan + QModem + wireless packages OK"
+          for pkg in luci-i18n-base-zh-cn luci-app-homeproxy luci-app-autoreboot luci-app-gecoosac luci-app-diskmanager luci-app-natmapt luci-app-samba4 luci-app-upnp luci-app-wolultra luci-app-firewall luci-app-package-manager luci-app-ttyd luci-theme-argon luci-theme-aurora kmod-mt7981-firmware iwinfo hostapd-common; do
+            grep -q "CONFIG_PACKAGE_${pkg}=y" .config || { echo "MISSING $pkg"; grep "CONFIG_PACKAGE_${pkg}" .config || true; exit 1; }
+          done
+          grep -q 'CONFIG_LUCI_LANG_zh_Hans=y' .config || echo "WARN: LUCI_LANG_zh_Hans not set"
+          echo "Target + fan + QModem + wireless + owrt plugins + zh OK"
           # Guard: QModem exclusively holds the AT serial port — no other
           # modem manager, and no legacy QModem UI next to the Next UI.
           if grep -qE 'CONFIG_PACKAGE_luci-app-mt5700.*=y' .config; then
