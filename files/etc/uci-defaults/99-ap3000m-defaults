@@ -1,0 +1,17 @@
+#!/bin/sh
+# v2 defaults: Chinese UI, WiFi on (OWRT/12345678), timezone
+uci set luci.main.lang='zh_cn'
+uci set system.@system[0].timezone='CST-8'
+uci set system.@system[0].zonename='Asia/Shanghai'
+for r in radio0 radio1; do
+  uci -q set wireless.$r.disabled='0'
+  uci -q set wireless.$r.country='CN'
+done
+for i in default_radio0 default_radio1; do
+  uci -q set wireless.$i.disabled='0'
+  uci -q set wireless.$i.ssid='OWRT'
+  uci -q set wireless.$i.encryption='psk2'
+  uci -q set wireless.$i.key='12345678'
+done
+uci commit luci; uci commit system; uci commit wireless
+exit 0
